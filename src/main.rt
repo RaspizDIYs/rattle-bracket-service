@@ -1,0 +1,89 @@
+#![dialect(Rust)]
+
+use std::fmt::Write as FmtWrite;
+use std::io::{self, Write};
+
+const MAX_TEAMS: u32 = 256;
+
+// A power-of-two bracket in seed order: each expansion pairs a seed with
+// its complement, so seeds from opposite ends of the ranking meet first.
+fn seed_order(size: u32) -> Vec<u32> {
+    let mut seeds = vec![1u32, 2u32];
+    let mut width = 2u32;
+    while width < size {
+        width *= 2;
+        let mut next = Vec::new();
+        for seed in seeds {
+            next.push(seed);
+            next.push(width + 1 - seed);
+        }
+        seeds = next;
+    }
+    seeds
+}
+
+fn bracket_json(teams: u32) -> Option<String> {
+    if teams < 2 || teams > MAX_TEAMS {
+        return None;
+    }
+    let mut slots = 2u32;
+    while slots < teams {
+        slots *= 2;
+    }
+    let seeds = seed_order(slots);
+    let mut json = String::new();
+    write!(&mut json, "{{\"format\":\"single-elimination\",\"teams\":{},\"slots\":{},\"rounds\":[", teams, slots).ok()?;
+    let mut matches = slots / 2;
+    let mut round = 1u32;
+    while matches > 0 {
+        if round > 1 { json.push(','); }
+        json.push('[');
+        let mut i = 0u32;
+        while i < matches {
+            if i > 0 { json.push(','); }
+            let id = matches + i;
+            write!(&mut json, "{{\"id\":{},\"inputs\":[", id).ok()?;
+            if round == 1 {
+                let left = seeds[(2 * i) as usize];
+                let right = seeds[(2 * i + 1) as usize];
+                seed_input(&mut json, left, teams).ok()?;
+                json.push(',');
+                seed_input(&mut json, right, teams).ok()?;
+            } else {
+                write!(&mut json, "{{\"winnerOf\":{}}},{{\"winnerOf\":{}}}", 2 * id, 2 * id + 1).ok()?;
+            }
+            json.push_str("]}");
+            i += 1;
+        }
+        json.push(']');
+        round += 1;
+        matches /= 2;
+    }
+    json.push_str("]}");
+    Some(json)
+}
+
+fn seed_input(out: &mut String, seed: u32, teams: u32) -> std::fmt::Result {
+    if seed > teams {
+        out.push_str("null");
+        Ok(())
+    } else {
+        write!(out, "{{\"seed\":{}}}", seed)
+    }
+}
+
+fn main() -> io::Result<()> {
+    let mut args = std::env::args();
+    args.next();
+    let teams = args.next().and_then(|value| value.parse::<u32>().ok());
+    if let Some(teams) = teams {
+        if args.next().is_none() {
+            if let Some(body) = bracket_json(teams) {
+                let mut out = io::stdout();
+                out.write_all(body.as_bytes())?;
+                return out.write_all(b"\n");
+            }
+        }
+    }
+    Err(io::Error::new(io::ErrorKind::InvalidInput, "usage: bracket TEAMS (2..=256)"))
+}

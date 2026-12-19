@@ -1,0 +1,6 @@
+module(name = "rattle_bracket_service", version = "0.1.0")
+bazel_dep(name = "rattle")
+
+# Replace with the path to the bootstrapped upstream checkout's rattle directory:
+# bazel build --override_module=rattle=/path/to/rattle/rattle //:bracket
+local_path_override(module_name = "rattle", path = "../rattle/rattle")
